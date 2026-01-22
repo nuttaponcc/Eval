@@ -1,0 +1,611 @@
+// Prisma Schema for Evaluation System
+// PostgreSQL Database
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== USER & AUTHENTICATION ====================
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  username      String    @unique
+  password      String
+  role          Role      @default(STAFF)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  staff         Staff?
+  sessions      Session[]
+
+  @@map("users")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+enum Role {
+  ADMIN
+  STAFF
+  VIEWER
+}
+
+// ==================== STAFF INFORMATION ====================
+
+model Staff {
+  id              String    @id @default(cuid())
+
+  // Personal Info
+  titleTh         String?   // คำนำหน้า (ภาษาไทย)
+  titleEn         String?   // Title (English)
+  firstNameTh     String    // ชื่อ (ภาษาไทย)
+  lastNameTh      String    // นามสกุล (ภาษาไทย)
+  firstNameEn     String?   // First Name (English)
+  lastNameEn      String?   // Last Name (English)
+
+  // Academic Info
+  position        Position  @default(LECTURER)
+  academicRank    AcademicRank @default(NONE)
+  department      String    // ภาควิชา/สาขา
+  faculty         String    @default("วิทยาศาสตร์")
+
+  // Contact
+  phone           String?
+  email           String?
+
+  // Status
+  isActive        Boolean   @default(true)
+  startDate       DateTime?
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  userId          String    @unique
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Evaluations
+  teachingEvals       TeachingEvaluation[]
+  researchEvals       ResearchEvaluation[]
+  academicServiceEvals AcademicServiceEvaluation[]
+  administrationEvals  AdministrationEvaluation[]
+  developmentEvals     DevelopmentEvaluation[]
+
+  // Workload
+  courses             Course[]
+  advisorRoles        AdvisorRole[]
+
+  // Weights
+  weightSelections    WeightSelection[]
+
+  @@map("staff")
+}
+
+enum Position {
+  LECTURER           // อาจารย์
+  ASSISTANT_PROF     // ผู้ช่วยศาสตราจารย์
+  ASSOCIATE_PROF     // รองศาสตราจารย์
+  PROFESSOR          // ศาสตราจารย์
+  RESEARCHER         // นักวิจัย
+  SUPPORT_STAFF      // บุคลากรสนับสนุน
+}
+
+enum AcademicRank {
+  NONE
+  ASSISTANT_PROF
+  ASSOCIATE_PROF
+  PROFESSOR
+}
+
+// ==================== ACADEMIC YEAR & SEMESTER ====================
+
+model AcademicPeriod {
+  id          String    @id @default(cuid())
+  year        Int       // ปีการศึกษา (e.g., 2567)
+  semester    Int       // ภาคเรียน (1, 2, 3)
+
+  startDate   DateTime
+  endDate     DateTime
+
+  isActive    Boolean   @default(false)
+  isLocked    Boolean   @default(false)
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // Relations
+  teachingEvals       TeachingEvaluation[]
+  researchEvals       ResearchEvaluation[]
+  academicServiceEvals AcademicServiceEvaluation[]
+  administrationEvals  AdministrationEvaluation[]
+  developmentEvals     DevelopmentEvaluation[]
+  courses             Course[]
+  weightSelections    WeightSelection[]
+
+  @@unique([year, semester])
+  @@map("academic_periods")
+}
+
+// ==================== EVALUATION 1: TEACHING (ภาระงานสอน) ====================
+
+model TeachingEvaluation {
+  id              String    @id @default(cuid())
+
+  // Course Info
+  courseCode      String    // รหัสวิชา
+  courseName      String    // ชื่อวิชา
+  section         String?   // กลุ่มเรียน
+
+  // Teaching Details
+  lectureHours    Float     @default(0)  // ชั่วโมงบรรยาย
+  labHours        Float     @default(0)  // ชั่วโมงปฏิบัติ
+  studentCount    Int       @default(0)  // จำนวนนักศึกษา
+
+  // Level
+  level           CourseLevel @default(UNDERGRADUATE)
+
+  // Calculation
+  creditHours     Float     @default(0)  // หน่วยกิต
+  multiplier      Float     @default(1)  // ตัวคูณ
+  calculatedLoad  Float     @default(0)  // ภาระงานที่คำนวณได้
+
+  // Additional
+  notes           String?
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  staffId         String
+  staff           Staff     @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  periodId        String
+  period          AcademicPeriod @relation(fields: [periodId], references: [id])
+
+  @@map("teaching_evaluations")
+}
+
+enum CourseLevel {
+  UNDERGRADUATE   // ปริญญาตรี
+  GRADUATE_MASTER // ปริญญาโท
+  GRADUATE_PHD    // ปริญญาเอก
+}
+
+// ==================== EVALUATION 2: RESEARCH (งานวิจัย) ====================
+
+model ResearchEvaluation {
+  id              String    @id @default(cuid())
+
+  // Research Info
+  title           String    // ชื่อโครงการวิจัย
+  titleEn         String?   // Research Title (English)
+
+  // Type & Status
+  researchType    ResearchType @default(INTERNAL)
+  status          ResearchStatus @default(IN_PROGRESS)
+
+  // Funding
+  fundingSource   String?   // แหล่งทุน
+  fundingAmount   Float?    // จำนวนเงินทุน
+
+  // Duration
+  startDate       DateTime?
+  endDate         DateTime?
+
+  // Role & Contribution
+  role            ResearchRole @default(PRINCIPAL)
+  contributionPercent Float  @default(100)
+
+  // Publication
+  publicationType PublicationType?
+  journalName     String?
+  impactFactor    Float?
+  quartile        Int?      // Q1, Q2, Q3, Q4
+
+  // Score
+  score           Float     @default(0)
+  multiplier      Float     @default(1)
+
+  // Files
+  attachmentUrl   String?
+
+  notes           String?
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  staffId         String
+  staff           Staff     @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  periodId        String
+  period          AcademicPeriod @relation(fields: [periodId], references: [id])
+
+  @@map("research_evaluations")
+}
+
+enum ResearchType {
+  INTERNAL        // ทุนภายใน
+  EXTERNAL        // ทุนภายนอก
+  SELF_FUNDED     // ทุนส่วนตัว
+}
+
+enum ResearchStatus {
+  PROPOSED        // เสนอโครงการ
+  IN_PROGRESS     // กำลังดำเนินการ
+  COMPLETED       // เสร็จสิ้น
+  PUBLISHED       // ตีพิมพ์แล้ว
+}
+
+enum ResearchRole {
+  PRINCIPAL       // หัวหน้าโครงการ
+  CO_RESEARCHER   // ผู้ร่วมวิจัย
+  ASSISTANT       // ผู้ช่วยวิจัย
+}
+
+enum PublicationType {
+  JOURNAL_INTERNATIONAL
+  JOURNAL_NATIONAL
+  CONFERENCE_INTERNATIONAL
+  CONFERENCE_NATIONAL
+  BOOK
+  BOOK_CHAPTER
+  PATENT
+  OTHER
+}
+
+// ==================== EVALUATION 3: ACADEMIC SERVICE (บริการวิชาการ) ====================
+
+model AcademicServiceEvaluation {
+  id              String    @id @default(cuid())
+
+  // Service Info
+  title           String    // ชื่อกิจกรรม/โครงการ
+  description     String?   // รายละเอียด
+
+  // Type
+  serviceType     ServiceType @default(TRAINING)
+
+  // Details
+  location        String?   // สถานที่
+  targetGroup     String?   // กลุ่มเป้าหมาย
+  participantCount Int?     // จำนวนผู้เข้าร่วม
+
+  // Duration
+  startDate       DateTime
+  endDate         DateTime?
+  hours           Float     @default(0)  // จำนวนชั่วโมง
+
+  // Role
+  role            ServiceRole @default(PARTICIPANT)
+
+  // Score
+  score           Float     @default(0)
+  multiplier      Float     @default(1)
+
+  notes           String?
+  attachmentUrl   String?
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  staffId         String
+  staff           Staff     @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  periodId        String
+  period          AcademicPeriod @relation(fields: [periodId], references: [id])
+
+  @@map("academic_service_evaluations")
+}
+
+enum ServiceType {
+  TRAINING        // อบรม/สัมมนา
+  CONSULTING      // ที่ปรึกษา
+  COMMITTEE       // กรรมการภายนอก
+  SPEAKER         // วิทยากร
+  REVIEWER        // ผู้ทรงคุณวุฒิ
+  COMMUNITY       // บริการชุมชน
+  OTHER           // อื่นๆ
+}
+
+enum ServiceRole {
+  ORGANIZER       // ผู้จัด
+  SPEAKER         // วิทยากร
+  COMMITTEE       // กรรมการ
+  PARTICIPANT     // ผู้เข้าร่วม
+}
+
+// ==================== EVALUATION 4: ADMINISTRATION (งานบริหาร) ====================
+
+model AdministrationEvaluation {
+  id              String    @id @default(cuid())
+
+  // Position Info
+  positionTitle   String    // ตำแหน่งบริหาร
+  organization    String?   // หน่วยงาน
+  level           AdminLevel @default(DEPARTMENT)
+
+  // Duration
+  startDate       DateTime
+  endDate         DateTime?
+
+  // Details
+  responsibilities String?  // หน้าที่ความรับผิดชอบ
+
+  // Score
+  score           Float     @default(0)
+  multiplier      Float     @default(1)
+
+  notes           String?
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  staffId         String
+  staff           Staff     @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  periodId        String
+  period          AcademicPeriod @relation(fields: [periodId], references: [id])
+
+  @@map("administration_evaluations")
+}
+
+enum AdminLevel {
+  UNIVERSITY      // มหาวิทยาลัย
+  FACULTY         // คณะ
+  DEPARTMENT      // ภาควิชา
+  PROGRAM         // หลักสูตร
+  OTHER           // อื่นๆ
+}
+
+// ==================== EVALUATION 5: DEVELOPMENT (การพัฒนาตนเอง) ====================
+
+model DevelopmentEvaluation {
+  id              String    @id @default(cuid())
+
+  // Activity Info
+  title           String    // ชื่อกิจกรรม
+  description     String?   // รายละเอียด
+
+  // Type
+  developmentType DevelopmentType @default(TRAINING)
+
+  // Details
+  organizer       String?   // หน่วยงานที่จัด
+  location        String?   // สถานที่
+  country         String?   // ประเทศ
+
+  // Duration
+  startDate       DateTime
+  endDate         DateTime?
+  hours           Float     @default(0)
+
+  // Certificate
+  hasCertificate  Boolean   @default(false)
+  certificateUrl  String?
+
+  // Score
+  score           Float     @default(0)
+  multiplier      Float     @default(1)
+
+  notes           String?
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  staffId         String
+  staff           Staff     @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  periodId        String
+  period          AcademicPeriod @relation(fields: [periodId], references: [id])
+
+  @@map("development_evaluations")
+}
+
+enum DevelopmentType {
+  TRAINING        // อบรม
+  SEMINAR         // สัมมนา
+  CONFERENCE      // ประชุมวิชาการ
+  WORKSHOP        // เชิงปฏิบัติการ
+  STUDY_VISIT     // ศึกษาดูงาน
+  DEGREE          // ศึกษาต่อ
+  CERTIFICATION   // ใบรับรอง/Certificate
+  OTHER           // อื่นๆ
+}
+
+// ==================== WORKLOAD: COURSES ====================
+
+model Course {
+  id              String    @id @default(cuid())
+
+  // Course Info
+  courseCode      String
+  courseName      String
+  courseNameEn    String?
+
+  // Credits
+  credits         Int       @default(3)
+  lectureCredits  Int       @default(3)
+  labCredits      Int       @default(0)
+
+  // Details
+  section         String?
+  studentCount    Int       @default(0)
+
+  // Level
+  level           CourseLevel @default(UNDERGRADUATE)
+
+  // Schedule
+  dayOfWeek       String?
+  startTime       String?
+  endTime         String?
+  room            String?
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  staffId         String
+  staff           Staff     @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  periodId        String
+  period          AcademicPeriod @relation(fields: [periodId], references: [id])
+
+  @@map("courses")
+}
+
+// ==================== ADVISOR ROLES ====================
+
+model AdvisorRole {
+  id              String    @id @default(cuid())
+
+  // Advisee Info
+  studentId       String?   // รหัสนักศึกษา
+  studentName     String    // ชื่อนักศึกษา
+
+  // Type
+  advisorType     AdvisorType @default(ACADEMIC)
+  level           CourseLevel @default(UNDERGRADUATE)
+
+  // Project/Thesis Info
+  projectTitle    String?   // ชื่อโครงงาน/วิทยานิพนธ์
+
+  // Role
+  role            AdvisorRoleType @default(MAIN)
+
+  // Status
+  status          AdvisorStatus @default(IN_PROGRESS)
+
+  // Duration
+  startDate       DateTime?
+  endDate         DateTime?
+
+  notes           String?
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  staffId         String
+  staff           Staff     @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@map("advisor_roles")
+}
+
+enum AdvisorType {
+  ACADEMIC        // อาจารย์ที่ปรึกษาทางวิชาการ
+  ACTIVITY        // อาจารย์ที่ปรึกษากิจกรรม
+  THESIS          // อาจารย์ที่ปรึกษาวิทยานิพนธ์
+  IS              // อาจารย์ที่ปรึกษา IS
+  PROJECT         // อาจารย์ที่ปรึกษาโครงงาน
+  INTERNSHIP      // อาจารย์ที่ปรึกษาฝึกงาน
+}
+
+enum AdvisorRoleType {
+  MAIN            // อาจารย์ที่ปรึกษาหลัก
+  CO_ADVISOR      // อาจารย์ที่ปรึกษาร่วม
+}
+
+enum AdvisorStatus {
+  IN_PROGRESS     // กำลังดำเนินการ
+  COMPLETED       // เสร็จสิ้น
+  DROPPED         // ยกเลิก
+}
+
+// ==================== WEIGHT CONFIGURATION ====================
+
+model WeightConfig {
+  id              String    @id @default(cuid())
+  name            String    // ชื่อชุดน้ำหนัก
+  description     String?
+
+  // Weights (must sum to 100)
+  teachingWeight      Float   @default(40)  // น้ำหนักการสอน
+  researchWeight      Float   @default(30)  // น้ำหนักวิจัย
+  academicServiceWeight Float @default(10)  // น้ำหนักบริการวิชาการ
+  administrationWeight Float  @default(10)  // น้ำหนักบริหาร
+  developmentWeight   Float   @default(10)  // น้ำหนักพัฒนาตนเอง
+
+  isDefault       Boolean   @default(false)
+  isActive        Boolean   @default(true)
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  selections      WeightSelection[]
+
+  @@map("weight_configs")
+}
+
+model WeightSelection {
+  id              String    @id @default(cuid())
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  staffId         String
+  staff           Staff     @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  periodId        String
+  period          AcademicPeriod @relation(fields: [periodId], references: [id])
+
+  weightConfigId  String
+  weightConfig    WeightConfig @relation(fields: [weightConfigId], references: [id])
+
+  @@unique([staffId, periodId])
+  @@map("weight_selections")
+}
+
+// ==================== SYSTEM SETTINGS ====================
+
+model SystemSetting {
+  id              String    @id @default(cuid())
+  key             String    @unique
+  value           String
+  description     String?
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@map("system_settings")
+}
+
+// ==================== ACTIVITY LOGS ====================
+
+model ActivityLog {
+  id              String    @id @default(cuid())
+
+  action          String    // CREATE, UPDATE, DELETE, LOGIN, etc.
+  entity          String    // Table/Model name
+  entityId        String?   // Record ID
+
+  userId          String?
+  userEmail       String?
+
+  details         String?   // JSON string with additional details
+  ipAddress       String?
+  userAgent       String?
+
+  createdAt       DateTime  @default(now())
+
+  @@map("activity_logs")
+}
